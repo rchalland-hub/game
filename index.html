@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jeu d’association – Devises ↔ Mouvements</title>
+<style>
+:root{--marianne-red:#C91224;--text:#111827;--muted:#6b7280;--border:#d1d5db;--bg:#f9fafb;--item-bg:#ffffff;--active:#fee2e2;}
+*{box-sizing:border-box}body{font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;background:var(--bg);margin:0;padding:20px;color:var(--text);}
+.wrap{max-width:980px;margin:auto}h2{margin:0 0 14px}
+.board{display:grid;grid-template-columns:1fr 1fr;gap:20px;position:relative}
+svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.col{display:flex;flex-direction:column;gap:12px}
+.item{display:flex;align-items:center;padding:12px 14px;background:var(--item-bg);border:1px solid var(--border);border-radius:10px;min-height:64px;line-height:1.35;cursor:pointer;transition:border-color .15s ease,background .15s ease,transform .1s ease}
+.item:hover{transform:translateY(-1px);border-color:var(--marianne-red)}
+.item.active{background:var(--active);border-color:var(--marianne-red);outline:2px solid #fca5a5}
+.controls{margin-top:16px;display:flex;gap:10px;align-items:center}
+.btn{padding:10px 14px;border-radius:10px;border:1px solid var(--marianne-red);background:var(--marianne-red);color:#fff;font-weight:600;cursor:pointer}
+.btn.secondary{background:#fff;color:var(--marianne-red)}
+.score{margin-left:auto;color:var(--muted);font-weight:700}
+.legend{margin-top:8px;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h2>Associez chaque <strong>devise</strong> à son mouvement</h2>
+  <div class="board" id="board" role="application" aria-label="Jeu d’association – Devises vers mouvements">
+    <svg id="svg" aria-hidden="true"></svg>
+    <div class="col" id="leftCol" aria-label="Devises (source)"></div>
+    <div class="col" id="rightCol" aria-label="Mouvements (cible)"></div>
+  </div>
+  <div class="controls">
+    <button class="btn" id="checkBtn">Vérifier</button>
+    <button class="btn secondary" id="resetBtn">Réinitialiser</button>
+    <div class="score" id="score">0 / 6</div>
+  </div>
+  <div class="legend">Clique une <em>devise</em> à gauche puis son mouvement à droite. Double-clic pour retirer un lien. (Clavier&nbsp;: Tab + Entrée)</div>
+</div>
+
+<script>
+(function(){
+  var CONFIG = {
+    leftItems: [
+      { id: "A", label: "A) Aux grands hommes, la patrie reconnaissante" },
+      { id: "B", label: "B) Aux personnes de toutes tailles et de tous genres, le Vivant reconnaissant" },
+      { id: "C", label: "C) Aux grands Français de souche, la France éternelle reconnaissante" },
+      { id: "D", label: "D) Aux collaborateurs disruptifs, la start-up nation 👍" },
+      { id: "E", label: "E) Aux résistants lucides, la France® reconnaissante" },
+      { id: "F", label: "F) Aux grand-e-s femmes et hommes, la France reconnaissante" }
+    ],
+    rightItems: [
+      { id: "1", label: "1) Version néoféministe" },
+      { id: "2", label: "2) Version macroniste 2017" },
+      { id: "3", label: "3) Version républicaine" },
+      { id: "4", label: "4) Version complotiste" },
+      { id: "5", label: "5) Version woke" },
+      { id: "6", label: "6) Version nationaliste" }
+    ],
+    solutions: { A:"3", B:"5", C:"6", D:"2", E:"4", F:"1" }
+  };
+
+  var leftCol = document.getElementById("leftCol");
+  var rightCol = document.getElementById("rightCol");
+  var svg = document.getElementById("svg");
+  var checkBtn = document.getElementById("checkBtn");
+  var resetBtn = document.getElementById("resetBtn");
+  var scoreEl = document.getElementById("score");
+  var board = document.getElementById("board");
+
+  var connections = new Map();
+  var activeLeft = null;
+
+  function render(){
+    leftCol.innerHTML = "";
+    rightCol.innerHTML = "";
+    svg.innerHTML = "";
+    for (var i=0;i<CONFIG.leftItems.length;i++){ leftCol.appendChild(makeItem(CONFIG.leftItems[i], "left")); }
+    for (var j=0;j<CONFIG.rightItems.length;j++){ rightCol.appendChild(makeItem(CONFIG.rightItems[j], "right")); }
+    drawConnections();
+  }
+
+  function makeItem(item, side){
+    var el = document.createElement("div");
+    el.className = "item";
+    el.textContent = item.label;
+    el.setAttribute("data-id", item.id);
+    el.setAttribute("data-side", side);
+    el.onclick = function(){ onItemClick(el); };
+    el.ondblclick = function(){ onItemDblClick(el); };
+    return el;
+  }
+
+  function onItemClick(el){
+    var side = el.getAttribute("data-side");
+    if (side === "left"){
+      var lefts = document.querySelectorAll(".item[data-side=\"left\"]");
+      for (var i=0;i<lefts.length;i++){ lefts[i].classList.remove("active"); }
+      activeLeft = el; el.classList.add("active");
+    } else if (activeLeft){
+      // unicité de la cible
+      var targetId = el.getAttribute("data-id");
+      connections.forEach(function(val, key){ if (val === targetId){ connections.delete(key); } });
+      connections.set(activeLeft.getAttribute("data-id"), targetId);
+      activeLeft.classList.remove("active"); activeLeft = null;
+      drawConnections();
+    }
+    updateScore();
+  }
+
+  function onItemDblClick(el){
+    var side = el.getAttribute("data-side");
+    if (side === "left"){
+      connections.delete(el.getAttribute("data-id"));
+    } else {
+      var rid = el.getAttribute("data-id");
+      connections.forEach(function(val, key){ if (val === rid){ connections.delete(key); } });
+    }
+    drawConnections(); updateScore();
+  }
+
+  function getCenter(el){
+    var r = el.getBoundingClientRect();
+    var b = board.getBoundingClientRect();
+    return { x: (r.left + r.right)/2 - b.left, y: (r.top + r.bottom)/2 - b.top };
+  }
+
+  function line(x1,y1,x2,y2,color){
+    var p = document.createElementNS("http://www.w3.org/2000/svg","line");
+    p.setAttribute("x1", x1); p.setAttribute("y1", y1);
+    p.setAttribute("x2", x2); p.setAttribute("y2", y2);
+    p.setAttribute("stroke", color); p.setAttribute("stroke-width", "2.5");
+    p.setAttribute("stroke-linecap", "round");
+    return p;
+  }
+
+  function drawConnections(){
+    svg.innerHTML = "";
+    connections.forEach(function(rId, lId){
+      var lEl = document.querySelector('.item[data-id="' + lId + '"][data-side="left"]');
+      var rEl = document.querySelector('.item[data-id="' + rId + '"][data-side="right"]');
+      if (!lEl || !rEl) return;
+      var a = getCenter(lEl), b = getCenter(rEl);
+      svg.appendChild(line(a.x, a.y, b.x, b.y, "var(--marianne-red)"));
+    });
+  }
+
+  function updateScore(){
+    var ok = 0, total = CONFIG.leftItems.length;
+    connections.forEach(function(rId, lId){
+      if (CONFIG.solutions[lId] === rId) ok++;
+    });
+    scoreEl.textContent = ok + " / " + total;
+  }
+
+  checkBtn.onclick = updateScore;
+  resetBtn.onclick = function(){ connections.clear(); svg.innerHTML = ""; updateScore(); };
+  window.addEventListener("resize", drawConnections);
+  render();
+})();
+</script>
+</body>
+</html>
